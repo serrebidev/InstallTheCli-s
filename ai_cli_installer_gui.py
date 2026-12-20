@@ -759,6 +759,35 @@ def get_app_support_directory() -> str:
     return os.path.join(os.path.expanduser("~"), "AppData", "Local", AUTO_UPDATE_DIR_NAME)
 
 
+def store_app_id() -> str:
+    """This copy's Windows app id when the Microsoft Store installed it, else "".
+
+    The Store installs apps as MSIX packages. Such a copy cannot replace its own files, and
+    Windows ignores the file associations it writes: the Store updates it, and its package
+    manifest lists what it opens.
+    """
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+
+    length = ctypes.c_uint32(256)
+    name = ctypes.create_unicode_buffer(length.value)
+    failed = ctypes.windll.kernel32.GetCurrentApplicationUserModelId(ctypes.byref(length), name)
+    return "" if failed else name.value
+
+
+def share_data_folder(folder) -> None:
+    """Create ``folder``, under AppData, so that programs this app starts can see it too.
+
+    Windows hides an AppData folder that a Store copy creates from every other program. One that
+    an outside program created stays shared, with everything put in it, so ``cmd`` makes it.
+    """
+    if store_app_id() and not os.path.isdir(folder):
+        subprocess.run(
+            f'cmd /d /c mkdir "{folder}"', creationflags=subprocess.CREATE_NO_WINDOW, check=False
+        )
+
+
 def get_gui_last_run_log_path() -> str:
     return os.path.join(get_app_support_directory(), GUI_LAST_RUN_LOG_FILE)
 
@@ -6143,6 +6172,8 @@ class InstallerApp(wx.App):
 
 
 def main() -> int:
+    # Before anything writes there: the scheduled updater runs scripts from this folder.
+    share_data_folder(get_app_support_directory())
     app = InstallerApp(False)
     app.MainLoop()
     return 0

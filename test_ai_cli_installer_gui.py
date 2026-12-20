@@ -4252,6 +4252,23 @@ class AppEntrypointTests(unittest.TestCase):
         frame.Show.assert_called_once_with()
         msg_mock.assert_not_called()
 
+    def test_only_a_store_copy_shares_its_data_folder(self) -> None:
+        self.assertEqual(m.store_app_id(), "")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = os.path.join(temp_dir, "InstallTheCli")
+            with (
+                patch.object(m.subprocess, "run") as run,
+                patch.object(m.subprocess, "CREATE_NO_WINDOW", 0, create=True),
+            ):
+                m.share_data_folder(folder)
+                run.assert_not_called()
+                with patch.object(m, "store_app_id", return_value="InstallTheCli_x!App"):
+                    m.share_data_folder(folder)
+                    self.assertEqual(run.call_args.args[0], f'cmd /d /c mkdir "{folder}"')
+                    os.makedirs(folder)
+                    m.share_data_folder(folder)
+                run.assert_called_once()
+
     def test_main_runs_app_loop_and_returns_zero(self) -> None:
         app = types.SimpleNamespace(MainLoop=MagicMock())
         with patch.object(m, "InstallerApp", return_value=app) as app_cls:
